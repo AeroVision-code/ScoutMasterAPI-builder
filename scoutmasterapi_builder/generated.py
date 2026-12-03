@@ -9,11 +9,100 @@ run the generator again; it then drops the generated one from this file.
 
 Spec version: 3.0.0-beta
 """
+from urllib.parse import urlencode
 from .base import conceptual
 
 
 class GeneratedEndpoints:
-    """16 endpoints without a hand-written method yet."""
+    """73 endpoints without a hand-written method yet."""
+
+    def list_api_clients(self):
+        """
+        List the API clients.
+
+        The registered API clients, with how many projects each can reach, and whether
+        new clients can be made here (`can_create`, production only).
+
+        GET /api-clients (ListApiClients), generated from the API spec.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = "api-clients"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def create_api_client(self, name, description=None, client_id=None):
+        """
+        Register or make an API client.
+
+        With `client_id`: registers a client that already exists in Cognito. Without it:
+        makes a new client in Cognito with the settings of the template client and
+        answers with its `client_secret`, this once only; production only, elsewhere
+        403. A new or registered client has no project access until it is given.
+
+        POST /api-clients (CreateApiClient), generated from the API spec.
+        Args:
+            name (str): Body field name.
+            description (str, optional): Body field description.
+            client_id (str, optional): The id of a client that already exists in
+                Cognito, to register it.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "api-clients"
+        payload = {}
+        payload["name"] = name
+        if description is not None:
+            payload["description"] = description
+        if client_id is not None:
+            payload["client_id"] = client_id
+        data = self._post(endpoint, payload)
+        return data
+
+    def update_api_client(self, client_id, name=None, description=None, active=None):
+        """
+        Change an API client.
+
+        Renames, describes, or switches a client on or off. A switched-off client
+        reaches no project; its access is kept for when it is switched on again. Changes
+        nothing in Cognito.
+
+        PATCH /api-clients/{clientId} (UpdateApiClient), generated from the API spec.
+        Args:
+            client_id (str): Path parameter clientId.
+            name (str, optional): Body field name.
+            description (str, optional): Body field description.
+            active (bool, optional): Body field active.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"api-clients/{client_id}"
+        payload = {}
+        if name is not None:
+            payload["name"] = name
+        if description is not None:
+            payload["description"] = description
+        if active is not None:
+            payload["active"] = active
+        data = self._patch(endpoint, payload)
+        return data
+
+    def get_api_client_projects(self, client_id):
+        """
+        Projects of an API client.
+
+        The projects the client has access to, across environments, with who gave it and
+        when.
+
+        GET /api-clients/{clientId}/projects (GetApiClientProjects), generated from the API spec.
+        Args:
+            client_id (str): Path parameter clientId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"api-clients/{client_id}/projects"
+        data = self._get(endpoint)
+        return self._format_output(data)
 
     def get_colormaps(self):
         """
@@ -87,6 +176,23 @@ class GeneratedEndpoints:
         data = self._put(endpoint, payload)
         return data
 
+    def get_environment_project_api_clients(self, environment_id):
+        """
+        API clients per project of an environment.
+
+        Per project of the environment, the API clients with access. Projects without
+        any are left out.
+
+        GET /environments/{environmentId}/project-api-clients (GetEnvironmentProjectApiClients), generated from the API spec.
+        Args:
+            environment_id (str): Path parameter environmentId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"environments/{environment_id}/project-api-clients"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
     @conceptual
     def get_environment_research_categories(
         self,
@@ -131,24 +237,260 @@ class GeneratedEndpoints:
         data = self._get_paged(endpoint, params=params)
         return self._format_output(data)
 
-    def post_field_upload_job_confirm(self, field_id, job_id):
+    def get_environment_subscriptions(
+        self,
+        environment_id,
+        page=None,
+        limit=None,
+        order=None,
+        sort_by=None,
+        project_id=None,
+        lang=None,
+    ):
+        """
+        Return the subscriptions of an environment.
+
+        Every subscription in the projects of an environment, for the subscription
+        dashboard. Environment owners see every project in the environment, also the
+        ones they are not a member of; a platform admin who is not an owner sees the
+        projects they may see anyway. Another member's field in an eVault rollout
+        project is counted but not named (`field_name` is null).
+
+        GET /environments/{environmentId}/subscriptions (GetEnvironmentSubscriptions), generated from the API spec.
+        Without `page` or `limit`, all pages are fetched and combined.
+        Args:
+            environment_id (str): Path parameter environmentId.
+            page (int, optional): Page number (1-based).
+            limit (int, optional): Maximum number of items per page.
+            order (str, optional): Sort order.
+            sort_by (str, optional): Column to sort the subscriptions by.
+            project_id (str, optional): Only the subscriptions of this project of
+                the environment.
+            lang (str, optional): Language of the service names. Defaults to the
+                client's lang.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"environments/{environment_id}/subscriptions"
+        params = {}
+        if page is not None:
+            params["page"] = page
+        if limit is not None:
+            params["limit"] = limit
+        if order is not None:
+            params["order"] = order
+        if sort_by is not None:
+            params["sort_by"] = sort_by
+        if project_id is not None:
+            params["project_id"] = project_id
+        params["lang"] = lang or self.lang
+        data = self._get_paged(endpoint, params=params)
+        return self._format_output(data)
+
+    def get_field_layer_type_dates(
+        self,
+        field_id,
+        layer_type_id,
+        page=None,
+        limit=None,
+        order=None,
+        start_date=None,
+        end_date=None,
+    ):
+        """
+        Return the dates of a layer type on a field.
+
+        Returns the acquisition dates of one layer type on a field: one entry per unique
+        timestamp, with the layer for that date (fetch it with GET /layers/{layerId}).
+        Much lighter than GET /fields/{fieldId}/layers when only the dates are needed,
+        e.g. for a date picker or time bar. Newest first by default; without `limit`
+        every date is returned. Deleted and excluded layers are left out, as in the
+        layer list.
+
+        GET /fields/{fieldId}/layer-types/{layerTypeId}/dates (GetFieldLayerTypeDates), generated from the API spec.
+        Without `page` or `limit`, all pages are fetched and combined.
+        Args:
+            field_id (str): Path parameter fieldId.
+            layer_type_id (str): Path parameter layerTypeId.
+            page (int, optional): Page number (1-based).
+            limit (int, optional): Maximum number of dates per page.
+            order (str, optional): Newest first (`desc`, the default) or oldest
+                first (`asc`).
+            start_date (str, optional): Only dates on or after this moment.
+            end_date (str, optional): Only dates on or before this moment.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"fields/{field_id}/layer-types/{layer_type_id}/dates"
+        params = {}
+        if page is not None:
+            params["page"] = page
+        if limit is not None:
+            params["limit"] = limit
+        if order is not None:
+            params["order"] = order
+        if start_date is not None:
+            params["start_date"] = start_date
+        if end_date is not None:
+            params["end_date"] = end_date
+        data = self._get_paged(endpoint, params=params)
+        return self._format_output(data)
+
+    def get_field_notes(self, field_id):
+        """
+        List a field's notes.
+
+        The notes on a field, newest `note_date` first. Anyone with access to the field
+        can read them.
+
+        GET /fields/{fieldId}/notes (GetFieldNotes), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"fields/{field_id}/notes"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def post_field_note(
+        self,
+        field_id,
+        note_date,
+        text=None,
+        product=None,
+        amount=None,
+        unit=None,
+        cultivation_id=None,
+    ):
+        """
+        Add a note to a field.
+
+        , for example which product was applied on which day. A note needs no crop or
+        cultivation; `cultivation_id` optionally ties it to a cultivation of the same
+        field. Needs `text` or `product`. Anyone with access to the field can add one;
+        it is stored with the caller as author.
+
+        POST /fields/{fieldId}/notes (PostFieldNote), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            note_date (str): The day the noted thing happened, YYYY-MM-DD.
+            text (str, optional): The note, plain text.
+            product (str, optional): The product applied.
+            amount (float, optional): The amount of product applied, in `unit`.
+            unit (str, optional): The unit of `amount`, for example "l/ha" or
+                "kg/ha".
+            cultivation_id (int, optional): Optional: a cultivation (season) of the
+                same field to tie the note to.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/notes"
+        payload = {}
+        payload["note_date"] = note_date
+        if text is not None:
+            payload["text"] = text
+        if product is not None:
+            payload["product"] = product
+        if amount is not None:
+            payload["amount"] = amount
+        if unit is not None:
+            payload["unit"] = unit
+        if cultivation_id is not None:
+            payload["cultivation_id"] = cultivation_id
+        data = self._post(endpoint, payload)
+        return data
+
+    def delete_field_note(self, field_id, note_id):
+        """
+        Delete a field note.
+
+        Delete a note (soft delete). Only its author, or a platform admin.
+
+        DELETE /fields/{fieldId}/notes/{noteId} (DeleteFieldNote), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            note_id (int): Path parameter noteId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/notes/{note_id}"
+        data = self._delete(endpoint)
+        return data
+
+    def patch_field_note(
+        self,
+        field_id,
+        note_id,
+        note_date=None,
+        text=None,
+        product=None,
+        amount=None,
+        unit=None,
+        cultivation_id=None,
+    ):
+        """
+        Edit a field note.
+
+        Change a note. Only the fields sent change; send null to clear one. Only its
+        author, or a platform admin.
+
+        PATCH /fields/{fieldId}/notes/{noteId} (PatchFieldNote), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            note_id (int): Path parameter noteId.
+            note_date (str, optional): The day the noted thing happened, YYYY-MM-DD.
+            text (str, optional): Body field text.
+            product (str, optional): Body field product.
+            amount (float, optional): Body field amount.
+            unit (str, optional): Body field unit.
+            cultivation_id (int, optional): Body field cultivation_id.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/notes/{note_id}"
+        payload = {}
+        if note_date is not None:
+            payload["note_date"] = note_date
+        if text is not None:
+            payload["text"] = text
+        if product is not None:
+            payload["product"] = product
+        if amount is not None:
+            payload["amount"] = amount
+        if unit is not None:
+            payload["unit"] = unit
+        if cultivation_id is not None:
+            payload["cultivation_id"] = cultivation_id
+        data = self._patch(endpoint, payload)
+        return data
+
+    def post_field_upload_job_confirm(self, field_id, job_id, acquired_at=None):
         """
         Confirm a harvest upload job.
 
-        Confirms a finished harvest upload job (source_type HARVEST_CLAAS_JAGUAR): its
-        concept outputs become two layers on the field, the cleaned harvest points
-        (GeoJSON) and the interpolated raster (GeoTIFF). Returns the job with decision
-        CONFIRMED and the created layer_ids.
+        Confirms a finished harvest upload job (source_type HARVEST or
+        HARVEST_CLAAS_JAGUAR): its concept outputs become two layers on the field, the
+        cleaned harvest points (GeoJSON) and the interpolated raster (GeoTIFF). Returns
+        the job with decision CONFIRMED and the created layer_ids. An optional body with
+        acquired_at sets the harvest date of both layers instead of the date the upload
+        processor took from the file.
 
         POST /fields/{fieldId}/upload-jobs/{jobId}/confirm (PostFieldUploadJobConfirm), generated from the API spec.
         Args:
             field_id (str): Path parameter fieldId.
             job_id (str): Path parameter jobId.
+            acquired_at (str, optional): The harvest date for both layers,
+                overriding the one the upload processor took from the file (the
+                first timestamp in the export).
         Returns:
             dict: The response data.
         """
         endpoint = f"fields/{field_id}/upload-jobs/{job_id}/confirm"
-        data = self._post(endpoint)
+        payload = {}
+        if acquired_at is not None:
+            payload["acquired_at"] = acquired_at
+        data = self._post(endpoint, payload)
         return data
 
     def post_field_upload_job_reject(self, field_id, job_id):
@@ -174,7 +516,8 @@ class GeneratedEndpoints:
         Get labs.
 
         The labs (EuroFins, Normec, van Iersel, ...) with how many observation
-        parameters come from each. Admin client and platform admins only.
+        parameters come from each. Admin client, platform admins and testers only
+        (testers pick the lab when creating an observation parameter).
 
         GET /labs (GetLabs), generated from the API spec.
         Returns:
@@ -183,6 +526,32 @@ class GeneratedEndpoints:
         endpoint = "labs"
         data = self._get(endpoint)
         return self._format_output(data)
+
+    def create_lab(self, name, service_id=None):
+        """
+        Create a lab.
+
+        Creates a lab together with its own integration service (category
+        "integrations", named after the lab), so the lab's research categories are only
+        offered in environments that have that service. The service gets an explicit id:
+        service_id from the body, or else the next free id after the highest
+        integrations service. Admin client and platform admins only.
+
+        POST /labs (CreateLab), generated from the API spec.
+        Args:
+            name (str): The lab's name, e.g.
+            service_id (int, optional): The id for the lab's new integration
+                service.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "labs"
+        payload = {}
+        payload["name"] = name
+        if service_id is not None:
+            payload["service_id"] = service_id
+        data = self._post(endpoint, payload)
+        return data
 
     def get_layer_types(
         self,
@@ -275,6 +644,29 @@ class GeneratedEndpoints:
         data = self._patch(endpoint, payload, params=params)
         return data
 
+    def delete_layer_type_image(self, layer_type_id, lang=None):
+        """
+        Remove a layer type image.
+
+        Removes the preview image of a layer type, without a new one: preview_image_url
+        becomes null. Admin client and platform admins only.
+
+        DELETE /layer-types/{layerTypeId}/image (DeleteLayerTypeImage), generated from the API spec.
+        Args:
+            layer_type_id (str): Path parameter layerTypeId.
+            lang (str, optional): Language for labels. Defaults to the client's
+                lang.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"layer-types/{layer_type_id}/image"
+        params = {}
+        params["lang"] = lang or self.lang
+        if params:
+            endpoint += "?" + urlencode(self._query_params(params), doseq=True)
+        data = self._delete(endpoint)
+        return data
+
     def upload_layer_type_image(self, layer_type_id, file_path):
         """
         Upload a layer type image.
@@ -292,6 +684,312 @@ class GeneratedEndpoints:
         """
         endpoint = f"layer-types/{layer_type_id}/image"
         data = self._post_file(endpoint, file_path)
+        return data
+
+    def get_layer_comments(self, layer_id):
+        """
+        List a layer's comments.
+
+        The comments on a layer, oldest first. Anyone with access to the layer's field
+        can read them.
+
+        GET /layers/{layerId}/comments (GetLayerComments), generated from the API spec.
+        Args:
+            layer_id (int): Path parameter layerId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"layers/{layer_id}/comments"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def post_layer_comment(self, layer_id, text):
+        """
+        Add a comment to a layer.
+
+        Anyone with access to the layer's field can comment; the comment is stored with
+        the caller as author.
+
+        POST /layers/{layerId}/comments (PostLayerComment), generated from the API spec.
+        Args:
+            layer_id (int): Path parameter layerId.
+            text (str): The comment, plain text.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"layers/{layer_id}/comments"
+        payload = {}
+        payload["text"] = text
+        data = self._post(endpoint, payload)
+        return data
+
+    def delete_layer_comment(self, layer_id, comment_id):
+        """
+        Delete a layer comment.
+
+        Delete a comment (soft delete). Only its author, or a platform admin.
+
+        DELETE /layers/{layerId}/comments/{commentId} (DeleteLayerComment), generated from the API spec.
+        Args:
+            layer_id (int): Path parameter layerId.
+            comment_id (int): Path parameter commentId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"layers/{layer_id}/comments/{comment_id}"
+        data = self._delete(endpoint)
+        return data
+
+    def patch_layer_comment(self, layer_id, comment_id, text):
+        """
+        Edit a layer comment.
+
+        Change the text of a comment. Only its author, or a platform admin.
+
+        PATCH /layers/{layerId}/comments/{commentId} (PatchLayerComment), generated from the API spec.
+        Args:
+            layer_id (int): Path parameter layerId.
+            comment_id (int): Path parameter commentId.
+            text (str): The new text of the comment.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"layers/{layer_id}/comments/{comment_id}"
+        payload = {}
+        payload["text"] = text
+        data = self._patch(endpoint, payload)
+        return data
+
+    def create_observation_parameter(
+        self,
+        name,
+        lang=None,
+        abbreviation=None,
+        description=None,
+        unit_id=None,
+        lab_id=None,
+        min_value=None,
+        max_value=None,
+        external_ref=None,
+    ):
+        """
+        Create an observation parameter.
+
+        Creates an observation parameter, e.g. one a lab report prints that ScoutMaster
+        doesn't have yet. unit_id comes from GET /units (or a new POST /units), lab_id
+        from GET /labs. The parser only reads it from a report once an external ref
+        links the lab's printed name to it: send external_ref (the name and unit as the
+        lab prints them) to create that link too. Admin client, platform admins and
+        testers only.
+
+        POST /observation-parameters (CreateObservationParameter), generated from the API spec.
+        Args:
+            name (str): The parameter's name, e.g.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+            abbreviation (str, optional): Short form, e.g.
+            description (dict, optional): A text per language.
+            unit_id (int, optional): Its unit (see GET /units; create one with POST
+                /units).
+            lab_id (int, optional): The lab it comes from (see GET /labs).
+            min_value (float, optional): Lowest sensible value, if any.
+            max_value (float, optional): Highest sensible value, if any.
+            external_ref (dict, optional): How the lab prints it on its reports,
+                stored as the lab's external ref so the report parsers find it (by
+                printed name and unit).
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "observation-parameters"
+        params = {}
+        params["lang"] = lang or self.lang
+        payload = {}
+        payload["name"] = name
+        if abbreviation is not None:
+            payload["abbreviation"] = abbreviation
+        if description is not None:
+            payload["description"] = description
+        if unit_id is not None:
+            payload["unit_id"] = unit_id
+        if lab_id is not None:
+            payload["lab_id"] = lab_id
+        if min_value is not None:
+            payload["min_value"] = min_value
+        if max_value is not None:
+            payload["max_value"] = max_value
+        if external_ref is not None:
+            payload["external_ref"] = external_ref
+        if params:
+            endpoint += "?" + urlencode(self._query_params(params), doseq=True)
+        data = self._post(endpoint, payload)
+        return data
+
+    def get_observation_parameter(self, parameter_id, lang=None):
+        """
+        Get an observation parameter.
+
+        One observation parameter for editing: its unit, lab and range, and how its lab
+        prints it (external_ref: the name and unit the report parsers look it up by).
+        Admin client, platform admins and testers only.
+
+        GET /observation-parameters/{parameterId} (GetObservationParameter), generated from the API spec.
+        Args:
+            parameter_id (float): Path parameter parameterId.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"observation-parameters/{parameter_id}"
+        params = {}
+        params["lang"] = lang or self.lang
+        data = self._get(endpoint, params=params)
+        return data
+
+    def update_observation_parameter(
+        self,
+        parameter_id,
+        lang=None,
+        name=None,
+        abbreviation=None,
+        unit_id=None,
+        lab_id=None,
+        min_value=None,
+        max_value=None,
+        external_ref=None,
+    ):
+        """
+        Change an observation parameter.
+
+        Changes an observation parameter: name, abbreviation, unit, lab, range, and with
+        external_ref how its lab prints it (the name and unit the report parsers look it
+        up by; added when it has none). Fields left out stay as they are. Values already
+        saved keep their numbers. Admin client and platform admins only.
+
+        PATCH /observation-parameters/{parameterId} (UpdateObservationParameter), generated from the API spec.
+        Args:
+            parameter_id (float): Path parameter parameterId.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+            name (str, optional): Body field name.
+            abbreviation (str, optional): Body field abbreviation.
+            unit_id (int, optional): Its unit (see GET /units); null for none.
+            lab_id (int, optional): The lab it comes from (see GET /labs); null when
+                it isn't from a lab.
+            min_value (float, optional): Body field min_value.
+            max_value (float, optional): Body field max_value.
+            external_ref (dict, optional): The lab's name and unit for a new
+                parameter, as printed on its reports.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"observation-parameters/{parameter_id}"
+        params = {}
+        params["lang"] = lang or self.lang
+        payload = {}
+        if name is not None:
+            payload["name"] = name
+        if abbreviation is not None:
+            payload["abbreviation"] = abbreviation
+        if unit_id is not None:
+            payload["unit_id"] = unit_id
+        if lab_id is not None:
+            payload["lab_id"] = lab_id
+        if min_value is not None:
+            payload["min_value"] = min_value
+        if max_value is not None:
+            payload["max_value"] = max_value
+        if external_ref is not None:
+            payload["external_ref"] = external_ref
+        data = self._patch(endpoint, payload, params=params)
+        return data
+
+    def set_observation_parameter_unit(self, parameter_id, unit_id, lang=None):
+        """
+        Set an observation parameter's unit.
+
+        Sets, changes or clears (unit_id null) an observation parameter's unit, e.g. for
+        a parameter a lab report prints without one ("Bemonsterde laag" in cm). Values
+        already saved keep their numbers; only the unit they're shown with changes.
+        unit_id comes from GET /units (or a new POST /units). Admin client and platform
+        admins only.
+
+        PUT /observation-parameters/{parameterId}/unit (SetObservationParameterUnit), generated from the API spec.
+        Args:
+            parameter_id (float): Path parameter parameterId.
+            unit_id (int): The unit (see GET /units; create one with POST /units);
+                null for no unit (pH, ratios).
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"observation-parameters/{parameter_id}/unit"
+        params = {}
+        params["lang"] = lang or self.lang
+        payload = {}
+        payload["unit_id"] = unit_id
+        if params:
+            endpoint += "?" + urlencode(self._query_params(params), doseq=True)
+        data = self._put(endpoint, payload)
+        return data
+
+    def get_project_api_clients(self, project_id, include_revoked=None):
+        """
+        API clients of a project.
+
+        The API clients with access to the project. `include_revoked=true` adds earlier
+        access, with who took it away and when.
+
+        GET /projects/{projectId}/api-clients (GetProjectApiClients), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            include_revoked (bool, optional): Also the access that was taken away.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/api-clients"
+        params = {}
+        if include_revoked is not None:
+            params["include_revoked"] = include_revoked
+        data = self._get(endpoint, params=params)
+        return self._format_output(data)
+
+    def revoke_project_api_client(self, project_id, client_id):
+        """
+        Take an API client's access to a project away.
+
+        Takes the client's access to the project away, from its next request. The row
+        stays, so it is known who had access when.
+
+        DELETE /projects/{projectId}/api-clients/{clientId} (RevokeProjectApiClient), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            client_id (str): Path parameter clientId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"projects/{project_id}/api-clients/{client_id}"
+        data = self._delete(endpoint)
+        return data
+
+    def grant_project_api_client(self, project_id, client_id):
+        """
+        Give an API client access to a project.
+
+        Gives a registered, switched-on client access to the project: it can then read
+        and write all of the project's data. 201 when new, 200 when it had access
+        already.
+
+        PUT /projects/{projectId}/api-clients/{clientId} (GrantProjectApiClient), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            client_id (str): Path parameter clientId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"projects/{project_id}/api-clients/{client_id}"
+        data = self._put(endpoint)
         return data
 
     def join_as_platform_admin(self, project_id):
@@ -312,6 +1010,30 @@ class GeneratedEndpoints:
         endpoint = f"projects/{project_id}/join-as-platform-admin"
         data = self._post(endpoint)
         return data
+
+    def get_project_field_notes(self, project_id, from_=None, to=None):
+        """
+        List the field notes of a project.
+
+        The notes on all fields of a project the caller can see, newest `note_date`
+        first. Optionally only notes from `from` up to and including `to` (YYYY-MM-DD).
+
+        GET /projects/{projectId}/notes (GetProjectFieldNotes), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            from_ (str, optional): First day, YYYY-MM-DD.
+            to (str, optional): Last day, YYYY-MM-DD.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/notes"
+        params = {}
+        if from_ is not None:
+            params["from"] = from_
+        if to is not None:
+            params["to"] = to
+        data = self._get(endpoint, params=params)
+        return self._format_output(data)
 
     def set_platform_admin_access(self, project_id, access):
         """
@@ -339,6 +1061,412 @@ class GeneratedEndpoints:
         data = self._put(endpoint, payload)
         return data
 
+    def list_project_shared_items(self, project_id):
+        """
+        List the shares in a project.
+
+        The shares that sit in this project, each with what is in it. Revoked, expired
+        and removed shares are left out, so access stops the moment the sharer ends it.
+
+        GET /projects/{projectId}/shared-items (ListProjectSharedItems), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shared-items"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def get_shared_fields_geo_json(self, project_id, lang=None, crs=None):
+        """
+        Return the shared fields of a project as GeoJSON.
+
+        The fields shared into this project as GeoJSON, in the same shape as the
+        project's own fields (`/projects/{projectId}/fields/geojson`). Includes the
+        field of every shared map, so a map has a boundary to be shown under. Read-only.
+
+        GET /projects/{projectId}/shared-items/fields/geojson (GetSharedFieldsGeoJson), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+            crs (float, optional): Query parameter crs.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shared-items/fields/geojson"
+        params = {}
+        params["lang"] = lang or self.lang
+        if crs is not None:
+            params["crs"] = crs
+        data = self._get(endpoint, params=params)
+        return self._format_output(data, crs=crs)
+
+    def get_shared_layers(self, project_id):
+        """
+        Return the shared maps of a project.
+
+        The maps shared into this project, in the same shape as the project's own maps
+        (`/projects/{projectId}/layers`), each with the short-lived address of its file.
+        Read-only.
+
+        GET /projects/{projectId}/shared-items/layers (GetSharedLayers), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shared-items/layers"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def get_shared_observations_geo_json(self, project_id, lang=None, crs=None):
+        """
+        Return the shared observations of a project as GeoJSON.
+
+        The observations shared into this project as GeoJSON, in the same shape as the
+        project's own observations (`/projects/{projectId}/observations/geojson`). Read-
+        only.
+
+        GET /projects/{projectId}/shared-items/observations/geojson (GetSharedObservationsGeoJson), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+            crs (float, optional): Query parameter crs.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shared-items/observations/geojson"
+        params = {}
+        params["lang"] = lang or self.lang
+        if crs is not None:
+            params["crs"] = crs
+        data = self._get(endpoint, params=params)
+        return self._format_output(data, crs=crs)
+
+    def get_shared_reports(self, project_id):
+        """
+        Return the shared reports of a project.
+
+        The reports shared into this project, in the same shape as the project's own
+        reports (`/projects/{projectId}/reports`), each with the short-lived address of
+        its file. Read-only.
+
+        GET /projects/{projectId}/shared-items/reports (GetSharedReports), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shared-items/reports"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def list_shares(self, project_id):
+        """
+        List what this project shared.
+
+        What this project shared, newest first: each share with its items, its
+        recipients and how much of the link limit is used. Recipients show the address
+        the sharer named, nothing else. Project owners only.
+
+        GET /projects/{projectId}/shares (ListShares), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"projects/{project_id}/shares"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def create_share(
+        self,
+        project_id,
+        items,
+        consent,
+        emails=None,
+        max_recipients=None,
+        expires_at=None,
+    ):
+        """
+        Share fields, observations and maps.
+
+        Shares a selection of the project's fields, observations and maps: one share
+        with one link. Every item must belong to the project. `emails` names who may
+        accept (an address does not need an account yet); `max_recipients` is how many
+        accounts may accept through the link. All three consent ticks are required, and
+        the consent is saved together with the share. The link is returned once, here:
+        only a hash of its token is stored. Each named address gets an invitation e-mail
+        and a notification. Project owners only.
+
+        POST /projects/{projectId}/shares (CreateShare), generated from the API spec.
+        Args:
+            project_id (str): Path parameter projectId.
+            items (list): The fields, observations, maps and reports to share.
+            consent (dict): The sharer's agreement: which version of the consent
+                text was shown, and the three ticks.
+            emails (list, optional): E-mail addresses that may accept.
+            max_recipients (float, optional): How many accounts may accept through
+                the link.
+            expires_at (str, optional): Until when it is shared (ISO date or date-
+                time).
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"projects/{project_id}/shares"
+        payload = {}
+        payload["items"] = items
+        payload["consent"] = consent
+        if emails is not None:
+            payload["emails"] = emails
+        if max_recipients is not None:
+            payload["max_recipients"] = max_recipients
+        if expires_at is not None:
+            payload["expires_at"] = expires_at
+        data = self._post(endpoint, payload)
+        return data
+
+    def list_report_templates(self):
+        """
+        List report templates.
+
+        All report templates, per research category and format, newest version first.
+        Admin client and platform admins only.
+
+        GET /report-templates (ListReportTemplates), generated from the API spec.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = "report-templates"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def create_report_template(self, research_category_id, name, config, notes=None):
+        """
+        Create a report template.
+
+        Creates a report template as a draft. A research category can have several
+        formats (e.g. an old and a new lab layout), each with its own name: an existing
+        name gives that format's next version, a new name a new format at version 1. The
+        settings are checked (shape, and every regex compiles). Admin client and
+        platform admins only.
+
+        POST /report-templates (CreateReportTemplate), generated from the API spec.
+        Args:
+            research_category_id (int): Body field research_category_id.
+            name (str): Body field name.
+            config (dict): A template's parser settings.
+            notes (str, optional): Body field notes.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "report-templates"
+        payload = {}
+        payload["research_category_id"] = research_category_id
+        payload["name"] = name
+        payload["config"] = config
+        if notes is not None:
+            payload["notes"] = notes
+        data = self._post(endpoint, payload)
+        return data
+
+    def get_report_template(self, template_id):
+        """
+        Get a report template.
+
+        One report template with its settings. Admin client and platform admins only.
+
+        GET /report-templates/{templateId} (GetReportTemplate), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}"
+        data = self._get(endpoint)
+        return data
+
+    def update_report_template(
+        self,
+        template_id,
+        name=None,
+        config=None,
+        notes=None,
+        status=None,
+    ):
+        """
+        Update a report template.
+
+        Changes a report template: name, settings, notes or status. One version per
+        format (research category + name) can be active; a research category's formats
+        can be active side by side. Status "active" makes a PDF parser definitive:
+        report validation (POST /research-categories/{id}/reports/validate) then reads
+        PDFs of its research category with it first, before the code parser. Admin
+        client and platform admins only.
+
+        PATCH /report-templates/{templateId} (UpdateReportTemplate), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+            name (str, optional): Body field name.
+            config (dict, optional): A template's parser settings.
+            notes (str, optional): Body field notes.
+            status (str, optional): Body field status.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}"
+        payload = {}
+        if name is not None:
+            payload["name"] = name
+        if config is not None:
+            payload["config"] = config
+        if notes is not None:
+            payload["notes"] = notes
+        if status is not None:
+            payload["status"] = status
+        data = self._patch(endpoint, payload)
+        return data
+
+    def compare_report_template(self, template_id, file_path, config=None):
+        """
+        Compare a report template with the code parser.
+
+        Runs the template and the code parser on the same file (multipart/form-data) and
+        compares them per sample, report detail and measurement. The file is as the
+        template reads (its file_type): a PDF parser takes a PDF or a report image
+        (PNG/JPG), a JSON parser a JSON file. An image, and a PDF without a text layer
+        (a scan), is read with OCR (Tesseract, the first 5 pages; a few seconds per
+        page). The response has the text both parsers read (`text`, `text_source`).
+        Without a `file` it reads the template's example, and then also compares the
+        result with the saved expected result. Optional form field `config` (JSON) tests
+        unsaved settings instead of the saved ones (with the same file_type). Saves
+        nothing. Admin client and platform admins only.
+
+        POST /report-templates/{templateId}/compare (CompareReportTemplate), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+            file_path (str): Local path of the file to upload.
+            config (str, optional): Form field config.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}/compare"
+        form = {}
+        if config is not None:
+            form["config"] = config
+        data = self._post_file(endpoint, file_path, payload=form)
+        return data
+
+    def get_report_template_example(self, template_id):
+        """
+        Get a link to a report template's example file.
+
+        A short-lived link (10 minutes) to view the template's example file. Admin
+        client and platform admins only.
+
+        GET /report-templates/{templateId}/example (GetReportTemplateExample), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}/example"
+        data = self._get(endpoint)
+        return data
+
+    def upload_report_template_example(self, template_id, file_path):
+        """
+        Upload a report template's example file.
+
+        Uploads the template's example file (multipart/form-data, field `file`): a PDF
+        or a JSON file, as the template reads. A lab's sample report or an anonymised
+        real one, never a report with customer data. Replaces the current example and
+        clears the expected result, which belonged to it. Admin client and platform
+        admins only.
+
+        POST /report-templates/{templateId}/example (UploadReportTemplateExample), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+            file_path (str): Local path of the file to upload.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}/example"
+        data = self._post_file(endpoint, file_path)
+        return data
+
+    def get_report_template_example_file(self, template_id):
+        """
+        Download a report template's example file.
+
+        The template's example file itself (application/pdf or application/json, as the
+        template reads), for viewers that read it in the browser, such as the file
+        parser's highlighted view. Admin client and platform admins only.
+
+        GET /report-templates/{templateId}/example/file (GetReportTemplateExampleFile), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}/example/file"
+        data = self._get(endpoint)
+        return data
+
+    def save_report_template_expected(self, template_id):
+        """
+        Save a report template's expected result.
+
+        Saves the template's current result on its example (with its saved settings) as
+        the expected result. Later compares on the example are checked against it. Admin
+        client and platform admins only.
+
+        POST /report-templates/{templateId}/expected (SaveReportTemplateExpected), generated from the API spec.
+        Args:
+            template_id (float): Path parameter templateId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"report-templates/{template_id}/expected"
+        data = self._post(endpoint)
+        return data
+
+    def parse_report(self, file_path, research_category_id=None):
+        """
+        Read a lab file (lab-result processor).
+
+        Reads a lab file (EuroFins XML/PDF, Normec JSON/PDF) for the lab-result
+        processor and returns what it contains, without storing anything. Unlike the
+        validate route there is no project, environment, user or klantnummer check and
+        no "already added" lookup: the caller matches the observation and research
+        itself. `data[].recipient_nr` is the klantnummer as the report prints it (null
+        when it prints none). The research category is the given `research_category_id`,
+        or the only one the file fits (`research_category_id` in the result); an XML or
+        JSON file that fits none is read without one (null), a PDF needs one. 200 also
+        when the file can't be read: `valid` is false with `reason_code` (the HTTP
+        status stays 200 so the caller can tell that apart from a failing request).
+        Admin client only.
+
+        POST /research-categories/reports/parse (ParseReport), generated from the API spec.
+        Args:
+            file_path (str): Local path of the file to upload.
+            research_category_id (float, optional): The research category to read
+                the file as; omit to detect it from the file.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "research-categories/reports/parse"
+        params = {}
+        if research_category_id is not None:
+            params["research_category_id"] = research_category_id
+        if params:
+            endpoint += "?" + urlencode(self._query_params(params), doseq=True)
+        data = self._post_file(endpoint, file_path)
+        return data
+
     def upload_service_image(self, service_id, file_path):
         """
         Upload a service image.
@@ -357,19 +1485,370 @@ class GeneratedEndpoints:
         data = self._post_file(endpoint, file_path)
         return data
 
+    def get_shared_link(self, token):
+        """
+        Look at a share link.
+
+        What a share link is about: which project shares, until when, and how many
+        fields, observations, maps and reports. No data of the items; that comes after
+        accepting. Needs a ScoutMaster login. The same 404 for a wrong, revoked and
+        expired link.
+
+        GET /shared/{token} (GetSharedLink), generated from the API spec.
+        Args:
+            token (str): Path parameter token.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shared/{token}"
+        data = self._get(endpoint)
+        return data
+
+    def accept_shared_link(self, token, project_id):
+        """
+        Accept a share through its link.
+
+        Accepts a share through its link and puts it in one of your projects (you must
+        be an owner of that project). An account the sharer named by e-mail address
+        takes its own place; any other account takes one of the link's places. 409 when
+        you already accepted it, or when the link's limit of accounts is reached.
+
+        POST /shared/{token}/accept (AcceptSharedLink), generated from the API spec.
+        Args:
+            token (str): Path parameter token.
+            project_id (str): One of the caller's own projects, of which they are an
+                owner.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shared/{token}/accept"
+        payload = {}
+        payload["project_id"] = project_id
+        data = self._post(endpoint, payload)
+        return data
+
+    def revoke_share(self, share_id):
+        """
+        Revoke a share.
+
+        Revokes a share: the link and every recipient's access stop at once. The share
+        stays in the list as revoked. Project owners only.
+
+        DELETE /shares/{shareId} (RevokeShare), generated from the API spec.
+        Args:
+            share_id (str): Path parameter shareId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shares/{share_id}"
+        data = self._delete(endpoint)
+        return data
+
+    def update_share(
+        self,
+        share_id,
+        expires_at=None,
+        max_recipients=None,
+        add_items=None,
+        remove_items=None,
+        add_emails=None,
+        consent=None,
+    ):
+        """
+        Change a share.
+
+        Changes the end date or the link limit, takes items out, or adds items and
+        e-mail addresses. Adding items or addresses needs `consent` again. A revoked
+        share cannot be changed. Project owners only.
+
+        PATCH /shares/{shareId} (UpdateShare), generated from the API spec.
+        Args:
+            share_id (str): Path parameter shareId.
+            expires_at (str, optional): A new end date; null: shared forever.
+            max_recipients (float, optional): A new limit for the link.
+            add_items (list, optional): Items to add.
+            remove_items (list, optional): Items to take out.
+            add_emails (list, optional): E-mail addresses to add.
+            consent (dict, optional): The sharer's agreement: which version of the
+                consent text was shown, and the three ticks.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shares/{share_id}"
+        payload = {}
+        if expires_at is not None:
+            payload["expires_at"] = expires_at
+        if max_recipients is not None:
+            payload["max_recipients"] = max_recipients
+        if add_items is not None:
+            payload["add_items"] = add_items
+        if remove_items is not None:
+            payload["remove_items"] = remove_items
+        if add_emails is not None:
+            payload["add_emails"] = add_emails
+        if consent is not None:
+            payload["consent"] = consent
+        data = self._patch(endpoint, payload)
+        return data
+
+    def accept_share(self, share_id, project_id):
+        """
+        Accept a share sent to my e-mail address.
+
+        Puts a share that names your e-mail address in one of your projects. You must be
+        an owner of that project. 404 when there is no such share for your account; 409
+        when you already accepted it.
+
+        POST /shares/{shareId}/accept (AcceptShare), generated from the API spec.
+        Args:
+            share_id (str): Path parameter shareId.
+            project_id (str): One of the caller's own projects, of which they are an
+                owner.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shares/{share_id}/accept"
+        payload = {}
+        payload["project_id"] = project_id
+        data = self._post(endpoint, payload)
+        return data
+
+    def remove_acceptance(self, share_id):
+        """
+        Remove an accepted share from my project.
+
+        Takes a share you accepted out of your project again. The share stays with the
+        sharer.
+
+        DELETE /shares/{shareId}/acceptance (RemoveAcceptance), generated from the API spec.
+        Args:
+            share_id (str): Path parameter shareId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shares/{share_id}/acceptance"
+        data = self._delete(endpoint)
+        return data
+
+    def remove_recipient(self, share_id, recipient_id):
+        """
+        Remove one recipient from a share.
+
+        Takes one recipient out of a share. The other recipients keep their access.
+        Project owners only.
+
+        DELETE /shares/{shareId}/recipients/{recipientId} (RemoveRecipient), generated from the API spec.
+        Args:
+            share_id (str): Path parameter shareId.
+            recipient_id (str): Path parameter recipientId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"shares/{share_id}/recipients/{recipient_id}"
+        data = self._delete(endpoint)
+        return data
+
     def get_units(self):
         """
         Return all units.
 
-        Returns every unit with its description in each language. The id is what unit_id
-        takes, e.g. in PATCH /layer-types/{layerTypeId}. Admin client and platform
-        admins only.
+        Returns every unit with its description in each language and its AgroConnect
+        (CL020) / UN/ECE Rec 20 code, if set. The id is what unit_id takes, e.g. in
+        PATCH /layer-types/{layerTypeId} and POST /observation-parameters. Admin client,
+        platform admins and testers only.
 
         GET /units (GetUnits), generated from the API spec.
         Returns:
             pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
         """
         endpoint = "units"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def create_unit(
+        self,
+        unit,
+        description=None,
+        min_value=None,
+        max_value=None,
+        code=None,
+    ):
+        """
+        Create a unit.
+
+        Creates a unit, e.g. for an observation parameter a lab report prints in a unit
+        ScoutMaster doesn't have yet. The unit is unique, ignoring case; the optional
+        AgroConnect code isn't. Admin client, platform admins and testers only.
+
+        POST /units (CreateUnit), generated from the API spec.
+        Args:
+            unit (str): The unit itself, e.g.
+            description (dict, optional): A text per language.
+            min_value (float, optional): Lowest sensible value in this unit, if any.
+            max_value (float, optional): Highest sensible value in this unit, if
+                any.
+            code (str, optional): The AgroConnect (CL020) / UN/ECE Rec 20 code, e.g.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "units"
+        payload = {}
+        payload["unit"] = unit
+        if description is not None:
+            payload["description"] = description
+        if min_value is not None:
+            payload["min_value"] = min_value
+        if max_value is not None:
+            payload["max_value"] = max_value
+        if code is not None:
+            payload["code"] = code
+        data = self._post(endpoint, payload)
+        return data
+
+    def update_unit(
+        self,
+        unit_id,
+        unit=None,
+        description=None,
+        min_value=None,
+        max_value=None,
+        code=None,
+    ):
+        """
+        Change a unit.
+
+        Changes a unit: its name, description, range or AgroConnect code; fields left
+        out stay as they are. Parameters with this unit show the new name; values
+        already saved keep their numbers. Admin client and platform admins only.
+
+        PATCH /units/{unitId} (UpdateUnit), generated from the API spec.
+        Args:
+            unit_id (float): Path parameter unitId.
+            unit (str, optional): The unit itself, e.g.
+            description (dict, optional): A text per language.
+            min_value (float, optional): Body field min_value.
+            max_value (float, optional): Body field max_value.
+            code (str, optional): The AgroConnect (CL020) / UN/ECE Rec 20 code; null
+                or empty clears it.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"units/{unit_id}"
+        payload = {}
+        if unit is not None:
+            payload["unit"] = unit
+        if description is not None:
+            payload["description"] = description
+        if min_value is not None:
+            payload["min_value"] = min_value
+        if max_value is not None:
+            payload["max_value"] = max_value
+        if code is not None:
+            payload["code"] = code
+        data = self._patch(endpoint, payload)
+        return data
+
+    def set_unit_code(self, unit_id, code):
+        """
+        Set a unit's AgroConnect code.
+
+        Sets or clears (code null) a unit's AgroConnect (CL020) / UN/ECE Rec 20 code,
+        e.g. KGMHAR for kg/ha. Stored in capitals; not unique, since units that only
+        differ in the substance ("kg N/ha", "kg K2O/ha") share one code. Admin client
+        and platform admins only.
+
+        PUT /units/{unitId}/code (SetUnitCode), generated from the API spec.
+        Args:
+            unit_id (float): Path parameter unitId.
+            code (str): The code, e.g.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"units/{unit_id}/code"
+        payload = {}
+        payload["code"] = code
+        data = self._put(endpoint, payload)
+        return data
+
+    def get_notification_preferences(self):
+        """
+        List my notification settings.
+
+        Every kind of notification with your setting: under the bell, and by e-mail. A
+        kind you never set shows its default.
+
+        GET /users/me/notification-preferences (GetNotificationPreferences), generated from the API spec.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = "users/me/notification-preferences"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def update_notification_preferences(self, preferences):
+        """
+        Change my notification settings.
+
+        Saves which kinds of notification you want under the bell and by e-mail. A kind
+        you leave out keeps its setting. Returns all kinds with their new setting.
+
+        PUT /users/me/notification-preferences (UpdateNotificationPreferences), generated from the API spec.
+        Args:
+            preferences (list): The types to set.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "users/me/notification-preferences"
+        payload = {}
+        payload["preferences"] = preferences
+        data = self._put(endpoint, payload)
+        return data
+
+    def list_notifications(self):
+        """
+        List my notifications.
+
+        Your notifications, newest first (at most 100), with how many are unread.
+        Notifications that were written for your e-mail address before your account was
+        known are picked up here.
+
+        GET /users/me/notifications (ListNotifications), generated from the API spec.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "users/me/notifications"
+        data = self._get(endpoint)
+        return data
+
+    def mark_notification_read(self, notification_id):
+        """
+        Mark a notification as read.
+
+        Marks one of your notifications as read.
+
+        POST /users/me/notifications/{notificationId}/read (MarkNotificationRead), generated from the API spec.
+        Args:
+            notification_id (str): Path parameter notificationId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"users/me/notifications/{notification_id}/read"
+        data = self._post(endpoint)
+        return data
+
+    def list_received_shares(self):
+        """
+        List what was shared with me.
+
+        "Gedeeld met mij": the shares that name your account's e-mail address and are
+        still open, and the shares you accepted. Revoked and expired shares are left
+        out.
+
+        GET /users/me/shares (ListReceivedShares), generated from the API spec.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = "users/me/shares"
         data = self._get(endpoint)
         return self._format_output(data)
 
@@ -405,7 +1884,8 @@ class GeneratedEndpoints:
 
         Same body as the calendar of a field; the calendar belongs to the zone's field.
         A zone has one calendar: when it has one already, that is returned with a 409 so
-        the client can PATCH it. The field's own season is not affected by it.
+        the client can PATCH it. The field's own season is not affected by it. `events`
+        must contain a sow (3) or plant (1) event and a harvest (2) event.
 
         POST /zones/{zoneId}/calendars (CreateZoneCultivation), generated from the API spec.
         Args:

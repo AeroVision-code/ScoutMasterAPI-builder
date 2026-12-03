@@ -1,6 +1,6 @@
 class Subscriptions:
     def subscriptions_by_project(self, project_id, page=None, limit=None, order=None,
-                                 sort_by=None, subscription_id=None):
+                                 sort_by=None, subscription_id=None, lang=None):
         """
         Get all subscriptions for a project.
         Args:
@@ -10,6 +10,7 @@ class Subscriptions:
             order (str, optional): 'asc' or 'desc'.
             sort_by (str, optional): 'created_at' or 'updated_at'.
             subscription_id (int or list[int], optional): Filter by subscription type ID(s).
+            lang (str, optional): Language for labels; defaults to the client's lang.
         Returns:
             DataFrame or dict: Paginated subscriptions.
         """
@@ -20,11 +21,12 @@ class Subscriptions:
         if order: params["order"] = order
         if sort_by: params["sort_by"] = sort_by
         if subscription_id is not None: params["subscription_id"] = subscription_id
+        params["lang"] = lang or self.lang
         data = self._get_paged(endpoint, params=params)
         return self._format_output(data)
 
     def subscriptions_by_field(self, field_id, page=None, limit=None, order=None,
-                               sort_by=None, subscription_id=None):
+                               sort_by=None, subscription_id=None, lang=None):
         """
         Get all subscriptions for a field.
         Args:
@@ -34,6 +36,7 @@ class Subscriptions:
             order (str, optional): 'asc' or 'desc'.
             sort_by (str, optional): 'created_at' or 'updated_at'.
             subscription_id (int or list[int], optional): Filter by subscription type ID(s).
+            lang (str, optional): Language for labels; defaults to the client's lang.
         Returns:
             list or DataFrame: Subscriptions for the field.
         """
@@ -44,6 +47,7 @@ class Subscriptions:
         if order: params["order"] = order
         if sort_by: params["sort_by"] = sort_by
         if subscription_id is not None: params["subscription_id"] = subscription_id
+        params["lang"] = lang or self.lang
         data = self._get_paged(endpoint, params=params)
         return self._format_output(data)
 
