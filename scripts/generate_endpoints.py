@@ -96,10 +96,17 @@ def clean(text):
     return text.replace("\\", "\\\\").replace('"""', "'''").strip()
 
 
+ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.")
+
+
 def first_sentence(text):
     text = clean(text)
-    m = re.match(r"(.+?[.!?])(\s|$)", text)
-    return (m.group(1) if m else text)[:200]
+    for m in re.finditer(r"[.!?](\s|$)", text):
+        sentence = text[:m.start() + 1]
+        # "e.g." and the like don't end a sentence.
+        if not sentence.lower().endswith(ABBREVIATIONS):
+            return sentence[:200]
+    return text[:200]
 
 
 # --- reading one operation -------------------------------------------------------
@@ -201,11 +208,17 @@ def render_method(spec, op, name):
     d = op.definition
     summary = clean(d.get("summary")) or first_sentence(d.get("description")) or f"{op.method} {op.path}"
     summary = summary[:1].upper() + summary[1:]
-    doc = [summary if summary.endswith((".", "!", "?")) else summary + "."]
+    if len(summary) > WIDTH - 8:
+        # A long first sentence: cut it at a word on the first line; the full
+        # description follows below it.
+        summary = summary[:WIDTH - 9].rsplit(" ", 1)[0].rstrip(" ,;:(") + "…"
+    doc = [summary if summary.endswith((".", "!", "?", "…")) else summary + "."]
     description = clean(d.get("description"))
-    # Don't repeat the summary when the description starts with it.
-    if description.lower().startswith(summary.rstrip(".!?").lower()):
-        description = description[len(summary.rstrip(".!?")):].lstrip(".!? ")
+    # Don't repeat the summary when the description's first sentence is it.
+    head = summary.rstrip(".!?")
+    rest = description[len(head):]
+    if description.lower().startswith(head.lower()) and (not rest or rest[0] in ".!?"):
+        description = rest.lstrip(".!? ")
     if description:
         doc += [""] + textwrap.wrap(description, WIDTH - 8)
     if op.conceptual:

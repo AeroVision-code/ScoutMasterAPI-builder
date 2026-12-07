@@ -14,7 +14,7 @@ from .base import conceptual
 
 
 class GeneratedEndpoints:
-    """73 endpoints without a hand-written method yet."""
+    """76 endpoints without a hand-written method yet."""
 
     def list_api_clients(self):
         """
@@ -103,6 +103,50 @@ class GeneratedEndpoints:
         endpoint = f"api-clients/{client_id}/projects"
         data = self._get(endpoint)
         return self._format_output(data)
+
+    def get_calendar_weather(
+        self,
+        calendar_id,
+        from_=None,
+        to=None,
+        variables=None,
+        forecast=None,
+    ):
+        """
+        Return the weather of a cultivation calendar.
+
+        Daily weather for a cultivation calendar: observed days, then forecast days. The
+        window runs from the calendar's first event to its harvest event; while there is
+        no harvest event it stays open to the last forecast day. `from` and `to` narrow
+        it. Each day comes from one provider: KNMI before Open-Meteo. A requested
+        variable that provider has no value for is null; it is never filled from another
+        provider. Forecast days start after `last_observed_date`. KNMI precipitation is
+        the radar total from 08:00 to 08:00 UTC, stored under the day it starts. Weather
+        exists only for calendars: the ETL fetches per calendar.
+
+        GET /calendars/{calendarId}/weather (GetCalendarWeather), generated from the API spec.
+        Args:
+            calendar_id (int): Path parameter calendarId.
+            from_ (str, optional): First day (YYYY-MM-DD).
+            to (str, optional): Last day (YYYY-MM-DD).
+            variables (str, optional): Comma-separated: temperature_max,
+                temperature_mean, temperature_min, precipitation_sum, et0_sum.
+            forecast (bool, optional): false for observed days only.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"calendars/{calendar_id}/weather"
+        params = {}
+        if from_ is not None:
+            params["from"] = from_
+        if to is not None:
+            params["to"] = to
+        if variables is not None:
+            params["variables"] = variables
+        if forecast is not None:
+            params["forecast"] = forecast
+        data = self._get(endpoint, params=params)
+        return data
 
     def get_colormaps(self):
         """
@@ -203,13 +247,13 @@ class GeneratedEndpoints:
         sort_by=None,
     ):
         """
-        The research categories offered in this environment (e.g.
+        The research categories offered in this environment (e.g. for adding an…
 
-        for adding an observation): categories without a lab, with a lab not linked to
-        an integration service, and those whose lab's integration service
-        (ScoutMaster_lab.service_id) the environment has. Accessible by platform admins,
-        environment owners, environment users and members of a project in the
-        environment.
+        The research categories offered in this environment (e.g. for adding an
+        observation): categories without a lab, with a lab not linked to an integration
+        service, and those whose lab's integration service (ScoutMaster_lab.service_id)
+        the environment has. Accessible by platform admins, environment owners,
+        environment users and members of a project in the environment.
 
         ⚠️ Conceptual endpoint: not yet implemented server-side, may change.
 
@@ -366,10 +410,10 @@ class GeneratedEndpoints:
         """
         Add a note to a field.
 
-        , for example which product was applied on which day. A note needs no crop or
-        cultivation; `cultivation_id` optionally ties it to a cultivation of the same
-        field. Needs `text` or `product`. Anyone with access to the field can add one;
-        it is stored with the caller as author.
+        Add a note to a field, for example which product was applied on which day. A
+        note needs no crop or cultivation; `cultivation_id` optionally ties it to a
+        cultivation of the same field. Needs `text` or `product`. Anyone with access to
+        the field can add one; it is stored with the caller as author.
 
         POST /fields/{fieldId}/notes (PostFieldNote), generated from the API spec.
         Args:
@@ -539,7 +583,7 @@ class GeneratedEndpoints:
 
         POST /labs (CreateLab), generated from the API spec.
         Args:
-            name (str): The lab's name, e.g.
+            name (str): The lab's name, e.g. "Normec".
             service_id (int, optional): The id for the lab's new integration
                 service.
         Returns:
@@ -784,10 +828,10 @@ class GeneratedEndpoints:
 
         POST /observation-parameters (CreateObservationParameter), generated from the API spec.
         Args:
-            name (str): The parameter's name, e.g.
+            name (str): The parameter's name, e.g. "Chloride".
             lang (str, optional): Query parameter lang. Defaults to the client's
                 lang.
-            abbreviation (str, optional): Short form, e.g.
+            abbreviation (str, optional): Short form, e.g. "Cl".
             description (dict, optional): A text per language.
             unit_id (int, optional): Its unit (see GET /units; create one with POST
                 /units).
@@ -1682,12 +1726,13 @@ class GeneratedEndpoints:
 
         POST /units (CreateUnit), generated from the API spec.
         Args:
-            unit (str): The unit itself, e.g.
+            unit (str): The unit itself, e.g. "kg N/ha".
             description (dict, optional): A text per language.
             min_value (float, optional): Lowest sensible value in this unit, if any.
             max_value (float, optional): Highest sensible value in this unit, if
                 any.
             code (str, optional): The AgroConnect (CL020) / UN/ECE Rec 20 code, e.g.
+                "KGMHAR" for kg/ha.
         Returns:
             dict: The response data.
         """
@@ -1724,7 +1769,7 @@ class GeneratedEndpoints:
         PATCH /units/{unitId} (UpdateUnit), generated from the API spec.
         Args:
             unit_id (float): Path parameter unitId.
-            unit (str, optional): The unit itself, e.g.
+            unit (str, optional): The unit itself, e.g. "kg N/ha".
             description (dict, optional): A text per language.
             min_value (float, optional): Body field min_value.
             max_value (float, optional): Body field max_value.
@@ -1760,7 +1805,7 @@ class GeneratedEndpoints:
         PUT /units/{unitId}/code (SetUnitCode), generated from the API spec.
         Args:
             unit_id (float): Path parameter unitId.
-            code (str): The code, e.g.
+            code (str): The code, e.g. "KGMHAR"; null clears it.
         Returns:
             dict: The response data.
         """
@@ -1852,11 +1897,70 @@ class GeneratedEndpoints:
         data = self._get(endpoint)
         return self._format_output(data)
 
+    def get_weather_parameters(self):
+        """
+        Return weather parameters.
+
+        The weather parameters: per provider and variable, with unit, method and whether
+        it is a forecast. `variable` is what the weather endpoints select by; a
+        parameter without one is not served. Shows, for example, that ET0 is Makkink for
+        KNMI and FAO-56 Penman-Monteith for Open-Meteo.
+
+        GET /weather/parameters (GetWeatherParameters), generated from the API spec.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = "weather/parameters"
+        data = self._get(endpoint)
+        return self._format_output(data)
+
+    def create_weather_parameter(
+        self,
+        data_source_id,
+        name,
+        unit,
+        variable=None,
+        is_forecast=None,
+        method=None,
+    ):
+        """
+        Add a weather parameter.
+
+        Add a weather parameter to a datasource. The ETL fills no values for it until
+        its code knows the parameter.
+
+        POST /weather/parameters (CreateWeatherParameter), generated from the API spec.
+        Args:
+            data_source_id (float): Body field data_source_id.
+            name (str): Unique per datasource, e.g. Wind_speed_24h_mean_KNMI_grid.
+            unit (str): Body field unit.
+            variable (str, optional): Lowercase letters, digits and underscores,
+                e.g. temperature_max.
+            is_forecast (bool, optional): Body field is_forecast.
+            method (str, optional): Body field method.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = "weather/parameters"
+        payload = {}
+        payload["data_source_id"] = data_source_id
+        payload["name"] = name
+        payload["unit"] = unit
+        if variable is not None:
+            payload["variable"] = variable
+        if is_forecast is not None:
+            payload["is_forecast"] = is_forecast
+        if method is not None:
+            payload["method"] = method
+        data = self._post(endpoint, payload)
+        return data
+
     def get_zone_cultivation(self, zone_id, lang=None):
         """
-        The cultivation calendar of a zone: a list with its one calendar, empty when the zone has none.
+        The cultivation calendar of a zone: a list with its one calendar, empty when…
 
-        Access follows the zone's field.
+        The cultivation calendar of a zone: a list with its one calendar, empty when the
+        zone has none. Access follows the zone's field.
 
         GET /zones/{zoneId}/calendars (GetZoneCultivation), generated from the API spec.
         Args:
@@ -1880,12 +1984,13 @@ class GeneratedEndpoints:
         crop_variety_code=None,
     ):
         """
-        Creates the cultivation calendar of a zone from a list of events, and links the zone to it.
+        Creates the cultivation calendar of a zone from a list of events, and links…
 
-        Same body as the calendar of a field; the calendar belongs to the zone's field.
-        A zone has one calendar: when it has one already, that is returned with a 409 so
-        the client can PATCH it. The field's own season is not affected by it. `events`
-        must contain a sow (3) or plant (1) event and a harvest (2) event.
+        Creates the cultivation calendar of a zone from a list of events, and links the
+        zone to it. Same body as the calendar of a field; the calendar belongs to the
+        zone's field. A zone has one calendar: when it has one already, that is returned
+        with a 409 so the client can PATCH it. The field's own season is not affected by
+        it. `events` must contain a sow (3) or plant (1) event and a harvest (2) event.
 
         POST /zones/{zoneId}/calendars (CreateZoneCultivation), generated from the API spec.
         Args:
