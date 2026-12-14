@@ -101,3 +101,13 @@ def test_field_scenes_decide_checks_every_decision(sent):
     with pytest.raises(ValueError):
         api.field_scenes_decide("F", [])
     assert calls == []
+
+
+def test_provider_filtered_sync(sent):
+    api, calls = sent
+    api.scenes_provider_filtered_sync("F")
+    api.scenes_provider_filtered_sync("F", active_only=True)
+    assert [(m, e.split("/v3/")[-1]) for m, e, _p, _b in calls] == [
+        ("POST", "fields/F/scenes/provider-filtered/sync"),
+        ("POST", "fields/F/scenes/provider-filtered/sync?active_only=true"),
+    ]
