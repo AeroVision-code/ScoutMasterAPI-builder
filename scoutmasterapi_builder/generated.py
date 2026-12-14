@@ -14,7 +14,7 @@ from .base import conceptual
 
 
 class GeneratedEndpoints:
-    """76 endpoints without a hand-written method yet."""
+    """80 endpoints without a hand-written method yet."""
 
     def list_api_clients(self):
         """
@@ -130,7 +130,8 @@ class GeneratedEndpoints:
             from_ (str, optional): First day (YYYY-MM-DD).
             to (str, optional): Last day (YYYY-MM-DD).
             variables (str, optional): Comma-separated: temperature_max,
-                temperature_mean, temperature_min, precipitation_sum, et0_sum.
+                temperature_mean, temperature_min, precipitation_sum, et0_sum,
+                shortwave_radiation_sum.
             forecast (bool, optional): false for observed days only.
         Returns:
             dict: The response data.
@@ -507,6 +508,104 @@ class GeneratedEndpoints:
         if cultivation_id is not None:
             payload["cultivation_id"] = cultivation_id
         data = self._patch(endpoint, payload)
+        return data
+
+    def post_planet_scenes_decided(self, field_id, acquired_at):
+        """
+        Report decided Planet scenes.
+
+        Called by the quality check of Planet scenes (the Lambda planet-flag-layers)
+        after it has decided scenes of a field: flagged them or kept them. Growth and
+        Scouting read an earlier scene, the latest usable one, so they are made only
+        now: this writes the growth and Scouting jobs of the decided scenes, makes those
+        of later scenes whose earlier scene may have changed again, and starts the
+        worker. Only where Planet serves the field's vegetation maps. Admin client only.
+
+        POST /fields/{fieldId}/planet-scenes/decided (PostPlanetScenesDecided), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            acquired_at (list): The acquisition times of the Planet scenes the
+                quality check decided (flagged or kept), to the second; any
+                milliseconds are ignored.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/planet-scenes/decided"
+        payload = {}
+        payload["acquired_at"] = acquired_at
+        data = self._post(endpoint, payload)
+        return data
+
+    def get_field_timeseries_layer_types(self, field_id, lang=None):
+        """
+        Return the time series layer types of a field.
+
+        The layer types this field can have a NetCDF time series for (the Timeseries
+        service, 4), whether each is on, and the dates in its last build. Every date of
+        a layer type that is on is stacked into one NetCDF, rebuilt when a new layer of
+        the type arrives or one is excluded or included again; read it with POST
+        /v3/fields/{fieldId}/layers/timeseries.
+
+        GET /fields/{fieldId}/timeseries/layer-types (GetFieldTimeseriesLayerTypes), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            lang (str, optional): Query parameter lang. Defaults to the client's
+                lang.
+        Returns:
+            pd.DataFrame, GeoDataFrame, dict or GeoJSON depending on output_format.
+        """
+        endpoint = f"fields/{field_id}/timeseries/layer-types"
+        params = {}
+        params["lang"] = lang or self.lang
+        data = self._get(endpoint, params=params)
+        return self._format_output(data)
+
+    def delete_field_timeseries_layer_type(self, field_id, layer_type_id):
+        """
+        Turn a layer type's time series off for a field.
+
+        Turns the time series of a layer type off for this field: new layers no longer
+        rebuild it. The last NetCDF and its layer stay, and turning it on again rebuilds
+        it. Answers 204, also when it was off already.
+
+        DELETE /fields/{fieldId}/timeseries/layer-types/{layerTypeId} (DeleteFieldTimeseriesLayerType), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            layer_type_id (str): Path parameter layerTypeId.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/timeseries/layer-types/{layer_type_id}"
+        data = self._delete(endpoint)
+        return data
+
+    def post_field_timeseries_layer_type(self, field_id, layer_type_id, user_id=None):
+        """
+        Turn a layer type's time series on for a field.
+
+        Turns the time series of a layer type on for this field. The field's project
+        must have the Timeseries service (4), and the layer type must be one of that
+        service's layer types. The first type a field turns on makes its Timeseries
+        subscription, open-ended. The NetCDF is built from the layers the field already
+        has, in the background. Answers 201 when turned on and 200 when it already was
+        on (nothing changes), without a body: GET /v3/fields/{fieldId}/timeseries/layer-
+        types gives the state. The frontend sends no body: the signed-in user is the
+        project member it is for. An API client sends `user_id`.
+
+        POST /fields/{fieldId}/timeseries/layer-types/{layerTypeId} (PostFieldTimeseriesLayerType), generated from the API spec.
+        Args:
+            field_id (str): Path parameter fieldId.
+            layer_type_id (str): Path parameter layerTypeId.
+            user_id (str, optional): The project member the time series is for, as
+                with subscriptions.
+        Returns:
+            dict: The response data.
+        """
+        endpoint = f"fields/{field_id}/timeseries/layer-types/{layer_type_id}"
+        payload = {}
+        if user_id is not None:
+            payload["user_id"] = user_id
+        data = self._post(endpoint, payload)
         return data
 
     def post_field_upload_job_confirm(self, field_id, job_id, acquired_at=None):

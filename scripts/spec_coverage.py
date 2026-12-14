@@ -38,10 +38,12 @@ SPECIAL_ARGS = {
     "reason": "other", "zone_type": 1, "role": "member", "ref_type": "field",
     "layer_ids": [1], "tbase": 5, "tupper": 30, "value": 1,
     "cultivation_ids": ["c"], "peergroup_cultivation_ids": ["c"],
+    "decisions": [{"layer_stack_id": 1, "status": "approved"}],
 }
 EXTRA_ARGS = {
     "field_zone_update": {"name": "n"},
     "environment_user_add": {"user_id": "u"},
+    "scene_decide": {"status": "approved"},
 }
 # Public methods that don't call the API.
 NOT_ENDPOINTS = {"authenticate", "set_access_token", "upload_file"}
