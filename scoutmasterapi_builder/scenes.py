@@ -132,3 +132,26 @@ class Scenes:
             raise ValueError("decisions must hold at least one scene")
         data = self._put(endpoint, payload)
         return data
+
+    def scenes_provider_filtered_sync(self, field_id, active_only=False):
+        """
+        Record the scenes the provider itself dropped for a field, as rejected
+        scenes without layers. For Planet: the scenes its cloud filter did not
+        deliver, read from the results of the field's Planet subscriptions. Each
+        gets the reason 'provider_filter', decided by 'planet'. Safe to call again:
+        scenes that are already recorded, or that were delivered after all, are
+        left alone.
+        Args:
+            field_id (str): UUID of the field.
+            active_only (bool, optional): Only read subscriptions that still run or
+                ended at most a week ago. Default False: all of the field's
+                subscriptions.
+        Returns:
+            dict: Counts only: subscriptions, results_read, filtered, recorded,
+            already_recorded, delivered, unreadable.
+        """
+        endpoint = f"fields/{field_id}/scenes/provider-filtered/sync"
+        if active_only:
+            endpoint += "?active_only=true"
+        data = self._post(endpoint)
+        return data
