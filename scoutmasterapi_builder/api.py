@@ -19,6 +19,7 @@ from .benchmarking import Benchmarking
 from .webhooks import Webhooks
 from .fieldzones import FieldZones
 from .layerexclusions import LayerExclusions
+from .scenes import Scenes
 from .gddthresholds import GddThresholds
 from .eid import Eid
 from .generated import GeneratedEndpoints
@@ -47,6 +48,7 @@ class ScoutMasterAPI(
     Webhooks,
     FieldZones,
     LayerExclusions,
+    Scenes,
     GddThresholds,
     Eid,
     # Last, so hand-written methods always win (scripts/generate_endpoints.py).
